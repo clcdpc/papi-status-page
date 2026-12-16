@@ -1,0 +1,21 @@
+{
+  "Servers": [
+    {
+      "Name": "Example",
+      "Hostname": "https://papi.example.org",
+      "AccessId": "<access ID>",
+      "AccessKey": "<access key>",
+      "DisplayOrder": 1
+    }
+  ],
+  "db_server": "",
+  "application_name": "papi-status-page",
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft": "Warning",
+      "Microsoft.Hosting.Lifetime": "Information",
+      "System.Net.Http": "Warning"
+    }
+  }
+}

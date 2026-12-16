@@ -1,0 +1,19 @@
+{
+  "contractVersion": 4,
+  "applicationId": "papi-status-page",
+  "repository": "clcdpc/papi-status-page",
+  "integrationBranch": "master",
+  "devRuntimeEnvironment": "Production",
+  "validateConfiguration": true,
+  "producer": {
+    "workflowPath": ".github/workflows/build.yml",
+    "job": "build",
+    "jobName": "package / build"
+  },
+  "requiredToolkitContractVersion": 4,
+  "project": "src/papi-status-page/papi-status-page.csproj",
+  "testProject": "src/StatusPage.Tests/StatusPage.Tests.csproj",
+  "orchestration": {
+    "sharedRevision": "35c62247da6891725c725f77006d361710212182"
+  }
+}

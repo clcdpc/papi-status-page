@@ -1,0 +1,27 @@
+name: Application release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  package:
+    uses: clcdpc/clc-deployment/.github/workflows/application-build.yml@35c62247da6891725c725f77006d361710212182
+    with:
+      reference: ${{ github.ref_name }}
+      source-commit: ${{ github.sha }}
+  publication:
+    needs: package
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    uses: clcdpc/clc-deployment/.github/workflows/application-release.yml@35c62247da6891725c725f77006d361710212182
+    with:
+      reference: ${{ github.ref_name }}
+      source-commit: ${{ github.sha }}
+      producer-run-id: ${{ fromJSON(needs.package.outputs.producer-run-id) }}
+      producer-run-attempt: ${{ fromJSON(needs.package.outputs.producer-run-attempt) }}
+      artifact-id: ${{ fromJSON(needs.package.outputs.artifact-id) }}

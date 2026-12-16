@@ -1,0 +1,117 @@
+name: Initialize Deployment Host
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Dedicated deployment target
+        required: true
+        type: choice
+        options: [DEV, Production]
+      operation:
+        description: Host operation
+        required: true
+        type: choice
+        default: Preview
+        options: [Preview, Initialize, Validate]
+      site-name:
+        description: Optional IIS site name override
+        type: string
+      pool-name:
+        description: Optional IIS pool name override
+        type: string
+      https-bindings:
+        description: Optional HTTPS binding JSON array override
+        type: string
+permissions: {}
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target-id: ${{ steps.admit.outputs.target-id }}
+    steps:
+      - name: Admit the protected master workflow
+        id: admit
+        shell: bash
+        env:
+          APPLICATION_ID: papi-status-page
+          CONSUMER_REPOSITORY: clcdpc/papi-status-page
+          REF_PROTECTED: ${{ github.ref_protected }}
+          TARGET: ${{ inputs.target }}
+          OPERATION: ${{ inputs.operation }}
+          # The admit job runs without an environment, so these flags see only broader scopes.
+          BROAD_RUNTIME_ACCOUNT: ${{ vars.CLC_RUNTIME_ACCOUNT != '' }}
+          BROAD_HTTPS_BINDINGS: ${{ vars.CLC_HTTPS_BINDINGS != '' }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "$CONSUMER_REPOSITORY" ||
+                "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ||
+                "$GITHUB_REF" != 'refs/heads/master' || "$REF_PROTECTED" != 'true' ||
+                "$GITHUB_WORKFLOW_REF" != "$CONSUMER_REPOSITORY/.github/workflows/initialize-deployment.yml@refs/heads/master" ||
+                "$GITHUB_WORKFLOW_SHA" != "$GITHUB_SHA" ]]; then
+            echo '::error::Select the protected master commissioning workflow.'
+            exit 1
+          fi
+          broader_variables=()
+          if [[ "$BROAD_RUNTIME_ACCOUNT" == 'true' ]]; then
+            broader_variables+=(CLC_RUNTIME_ACCOUNT)
+          fi
+          if [[ "$BROAD_HTTPS_BINDINGS" == 'true' ]]; then
+            broader_variables+=(CLC_HTTPS_BINDINGS)
+          fi
+          if (( ${#broader_variables[@]} > 0 )); then
+            echo "::error::Remove repository and organization definitions for ${broader_variables[*]}. Configure those variables exclusively in the ordinary target environment."
+            exit 1
+          fi
+          case "$TARGET" in
+            DEV) target_id="$APPLICATION_ID-dev" ;;
+            Production) target_id="$APPLICATION_ID-production" ;;
+            *) exit 1 ;;
+          esac
+          case "$OPERATION" in
+            Preview|Initialize|Validate) ;;
+            *) exit 1 ;;
+          esac
+          echo "target-id=$target_id" >> "$GITHUB_OUTPUT"
+
+  host:
+    needs: admit
+    environment:
+      name: ${{ needs.admit.outputs.target-id }}
+      deployment: false
+    runs-on: [self-hosted, Windows, X64, "${{ needs.admit.outputs.target-id }}"]
+    concurrency:
+      group: clc-application-${{ github.repository }}-${{ needs.admit.outputs.target-id }}
+      cancel-in-progress: false
+      queue: max
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          repository: clcdpc/clc-deployment
+          ref: 35c62247da6891725c725f77006d361710212182
+          path: machinery
+          persist-credentials: false
+      - name: Run the pinned host operation
+        shell: pwsh
+        env:
+          CLC_TARGET: ${{ inputs.target }}
+          CLC_TARGET_ID: ${{ needs.admit.outputs.target-id }}
+          CLC_OPERATION: ${{ inputs.operation }}
+          CLC_SITE_NAME: ${{ inputs.site-name }}
+          CLC_POOL_NAME: ${{ inputs.pool-name }}
+          CLC_HTTPS_OVERRIDE: ${{ inputs.https-bindings }}
+          CLC_RUNTIME_ACCOUNT: ${{ vars.CLC_RUNTIME_ACCOUNT }}
+          CLC_HTTPS_BINDINGS: ${{ vars.CLC_HTTPS_BINDINGS }}
+        run: |
+          & ./machinery/tools/release/Invoke-ClcHostCommissioning.ps1 `
+            -ConfigurationPath (Join-Path $PWD 'consumer/.clc/release.json') `
+            -Target $env:CLC_TARGET -TargetId $env:CLC_TARGET_ID -Operation $env:CLC_OPERATION `
+            -SiteName $env:CLC_SITE_NAME -ApplicationPoolName $env:CLC_POOL_NAME `
+            -HttpsBindingsOverride $env:CLC_HTTPS_OVERRIDE

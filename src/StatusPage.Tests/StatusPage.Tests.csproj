@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageReference Include="YamlDotNet" Version="[18.1.1]" PrivateAssets="all" />
+    <ProjectReference Include="..\papi-status-page\papi-status-page.csproj" />
+    <!-- Exercise the application's MSBuild validation target without depending on the checkout path. -->
+    <None Include="..\papi-status-page\papi-status-page.csproj" Link="BuildInputs\papi-status-page.csproj"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\.clc\*.json;..\..\.github\workflows\*.yml"
+          Link="BuildInputs\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Assert the actual host response against the inputs passed to the qualification build. -->
+    <AssemblyMetadata Include="ExpectedReleaseId" Value="$(ClcReleaseId)" />
+    <AssemblyMetadata Include="ExpectedSourceCommit" Value="$(ClcSourceCommit)" />
+  </ItemGroup>
+</Project>

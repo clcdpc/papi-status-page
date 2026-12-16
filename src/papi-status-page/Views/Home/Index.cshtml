@@ -1,0 +1,29 @@
+﻿@model List<papi_status_page.Models.PapiStatusViewModel>
+
+@{
+    ViewBag.Title = "Home Page";
+}
+@if (ViewBag.ConfigurationError != null)
+{
+    <div class="alert alert-danger" role="alert">@ViewBag.ConfigurationError</div>
+}
+<table class="table">
+
+@foreach (var server in Model)
+{
+    <tr class="@(server.State ? "table-success" : "table-danger")">
+        <td> @server.Name (@server.Version) </td>
+        <td>
+            @foreach (var check in server.Checks)
+            {
+                <div>@check.Message</div>
+            }
+        </td>
+    </tr>
+}
+
+</table>
+
+<div>
+    For more information about PAPI servers, including hostnames, please see <a href="https://discourse.clcohio.org/t/pink-purple-blue-accessing-the-different-polaris-environments/1467">this discourse article</a>.
+</div>

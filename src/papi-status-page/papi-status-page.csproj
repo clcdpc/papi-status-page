@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>papi_status_page</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <DefaultItemExcludes>$(DefaultItemExcludes);config/**;application.json;Content/vendor/**;App_Data/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <!-- The shared builder supplies all three inputs. A normal Release build is still local. -->
+  <PropertyGroup>
+    <_DeploymentBuild Condition="'$(ClcApplicationId)$(ClcReleaseId)$(ClcSourceCommit)' != ''">true</_DeploymentBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="Clc.ApplicationId" Value="papi-status-page" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_DeploymentBuild)' == 'true'">
+    <AssemblyMetadata Include="Clc.IdentityKind" Value="Release" />
+    <AssemblyMetadata Include="Clc.ReleaseId" Value="$(ClcReleaseId)" />
+    <AssemblyMetadata Include="Clc.SourceCommit" Value="$(ClcSourceCommit)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_DeploymentBuild)' != 'true'">
+    <AssemblyMetadata Include="Clc.IdentityKind" Value="Synthetic" />
+    <AssemblyMetadata Include="Clc.ReleaseId" Value="synthetic-local" />
+    <AssemblyMetadata Include="Clc.SourceCommit" Value="0000000000000000000000000000000000000000" />
+  </ItemGroup>
+  <Target Name="ValidateDeploymentIdentity" BeforeTargets="CoreCompile" Condition="'$(_DeploymentBuild)' == 'true'">
+    <Error Condition="'$(Configuration)' != 'Release' or !$([System.String]::Equals('$(ClcApplicationId)', 'papi-status-page'))"
+           Text="Deployment builds require Release and ClcApplicationId=papi-status-page." />
+    <!-- Get-ClcDeploymentTag allows components 0–9999 and reserves ordinal 9999 for stable releases. -->
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(ClcReleaseId)', '\Av(0|[1-9][0-9]{0,3})(-(0|[1-9][0-9]{0,3})){2}(-(dev|beta|rc)-(?!9999)[1-9][0-9]{0,3})?\z'))"
+           Text="Supply the canonical ClcReleaseId from the deployment toolkit." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(ClcSourceCommit)', '\A(?!0{40})[0-9a-f]{40}\z'))"
+           Text="Supply a nonzero, lowercase 40-character ClcSourceCommit." />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="Clc.Configuration" Version="[0.1.0-beta.7]" />
+    <PackageReference Include="Clc.Deployment.AspNetCore" Version="[0.1.0-beta.20]" />
+    <PackageReference Include="Clc.Logging" Version="[0.2.0-beta.2]" />
+    <PackageReference Include="Clc.Polaris.Api" Version="3.1.6" />
+    <PackageReference Include="Clc.Prtg" Version="[0.1.0-beta.1]" />
+    <PackageReference Include="Clc.Rest.Client" Version="2.2.1-beta" />
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.2.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="bootstrap" Version="5.3.9" GeneratePathProperty="true" ExcludeAssets="contentFiles" />
+    <InternalsVisibleTo Include="StatusPage.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE" CopyToPublishDirectory="Always" />
+    <None Include="../../COPYRIGHT.md" Link="COPYRIGHT.md" TargetPath="COPYRIGHT.md" CopyToPublishDirectory="Always" />
+    <Content Remove="wwwroot/vendor/bootstrap.min.css" />
+    <Content Include="wwwroot/vendor/bootstrap.min.css" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Direct Release runs serve files from the project web root. -->
+  <Target Name="CopyBootstrap" BeforeTargets="PrepareForBuild">
+    <Copy SourceFiles="$(Pkgbootstrap)/content/Content/bootstrap.min.css"
+          DestinationFiles="wwwroot/vendor/bootstrap.min.css" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+</Project>
