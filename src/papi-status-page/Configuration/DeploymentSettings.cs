@@ -1,6 +1,5 @@
 using Clc.Configuration;
 using Clc.Deployment.AspNetCore;
-using papi_status_page.Models;
 using papi_status_page.Monitoring;
 
 namespace papi_status_page.Configuration;
@@ -31,7 +30,7 @@ internal static class DeploymentSettings
             if (servers.Count == 0) return "Servers.Empty";
             if (servers.Count > ServerMonitor.MaxServersPerSensor) return "Servers.ChannelLimitExceeded";
 
-            int invalid = servers.FindIndex(server => !IsDeployable(server));
+            int invalid = servers.FindIndex(server => !ServerConfiguration.IsValidConfiguredServer(server));
             return invalid < 0 ? null : $"Servers.{invalid + 1}.Invalid";
         }
         catch (FormatException)
@@ -39,13 +38,4 @@ internal static class DeploymentSettings
             return "Servers.InvalidFormat";
         }
     }
-
-    private static bool IsDeployable(PapiServer server) =>
-        ServerConfiguration.IsConfigured(server) &&
-        Uri.TryCreate(server.Hostname, UriKind.Absolute, out var url) &&
-        (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) &&
-        url.IsWellFormedOriginalString() &&
-        !url.Host.Equals("papi.example.org", StringComparison.OrdinalIgnoreCase) &&
-        !server.AccessId.Trim().Equals("<access ID>", StringComparison.OrdinalIgnoreCase) &&
-        !server.AccessKey.Trim().Equals("<access key>", StringComparison.OrdinalIgnoreCase);
 }

@@ -76,9 +76,13 @@ namespace papi_status_page.Controllers
                 return Failure(prtg, "No PAPI servers configured.");
             }
 
+            // Custom requests historically accept bare hostnames. Configured servers require absolute URLs.
+            Predicate<PapiServer> isValid = custom
+                ? ServerConfiguration.HasRequiredFields
+                : ServerConfiguration.IsValidConfiguredServer;
             var invalid = new List<int>();
             for (int i = 0; i < servers.Count; i++)
-                if (!ServerConfiguration.IsConfigured(servers[i])) invalid.Add(i + 1);
+                if (!isValid(servers[i])) invalid.Add(i + 1);
 
             string warning = null;
             if (invalid.Count > 0)
@@ -90,7 +94,7 @@ namespace papi_status_page.Controllers
                 if (invalid.Count == servers.Count)
                     return Failure(prtg, warning);
 
-                servers.RemoveAll(server => !ServerConfiguration.IsConfigured(server));
+                servers.RemoveAll(server => !isValid(server));
             }
 
             if (prtg && servers.Count > ServerMonitor.MaxServersPerSensor)
@@ -106,6 +110,7 @@ namespace papi_status_page.Controllers
                         (sensor.Error ? " " + sensor.Text : ""));
                 return Xml(sensor);
             }
+            ViewData["CheckedAt"] = DateTimeOffset.UtcNow;
             ViewBag.ConfigurationError = warning;
             return View(rows.ToList());
         }

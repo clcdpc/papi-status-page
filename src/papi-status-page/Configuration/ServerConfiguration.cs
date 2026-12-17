@@ -7,10 +7,19 @@ namespace papi_status_page.Configuration;
 
 internal static class ServerConfiguration
 {
-    internal static bool IsConfigured(PapiServer server) =>
+    internal static bool HasRequiredFields(PapiServer server) =>
         !string.IsNullOrWhiteSpace(server?.Hostname) &&
         !string.IsNullOrWhiteSpace(server.AccessId) &&
         !string.IsNullOrWhiteSpace(server.AccessKey);
+
+    internal static bool IsValidConfiguredServer(PapiServer server) =>
+        HasRequiredFields(server) &&
+        Uri.TryCreate(server.Hostname, UriKind.Absolute, out var url) &&
+        (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) &&
+        url.IsWellFormedOriginalString() &&
+        !url.Host.Equals("papi.example.org", StringComparison.OrdinalIgnoreCase) &&
+        !server.AccessId.Trim().Equals("<access ID>", StringComparison.OrdinalIgnoreCase) &&
+        !server.AccessKey.Trim().Equals("<access key>", StringComparison.OrdinalIgnoreCase);
 
     // Bind one entry at a time. Keep invalid entries in place for dashboard warnings.
     internal static List<PapiServer> Read(IConfiguration configuration)

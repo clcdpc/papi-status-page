@@ -98,15 +98,38 @@ public class HostingTests
     }
 
     [Theory]
-    [InlineData("ftp://offline.invalid", "key")]
-    [InlineData("https://offline.invalid", "<access key>")]
-    public async Task InvalidUrlOrPlaceholderKeepsReleaseUnavailable(string hostname, string accessKey)
+    [InlineData("ftp://offline.invalid", "id", "key")]
+    [InlineData("offline.invalid", "id", "key")]
+    [InlineData("https://offline.invalid/bad path", "id", "key")]
+    [InlineData("https://PAPI.example.org/papi", "id", "key")]
+    [InlineData("https://offline.invalid", " <ACCESS ID> ", "key")]
+    [InlineData("https://offline.invalid", "id", "<access key>")]
+    public async Task InvalidUrlOrPlaceholderBlocksReadinessAndIsNeverScanned(
+        string hostname, string accessId, string accessKey)
     {
-        var json = $$"""{"Servers":[{"Hostname":"{{hostname}}","AccessId":"id","AccessKey":"{{accessKey}}"}]}""";
-        await using var app = await StartAsync(json, "Production");
+        var server = new { Hostname = hostname, AccessId = accessId, AccessKey = accessKey };
+        var json = JsonSerializer.Serialize(new { Servers = new[] { server } });
+        int calls = 0;
+        var monitor = new ServerMonitor(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return new StatusPageTests.FakeChecks();
+        });
+        await using var app = await StartAsync(json, "Production", monitor);
         using var client = app.GetTestClient();
         using var response = await client.GetAsync("/health/ready");
         Assert.Equal(503, (int)response.StatusCode);
+
+        var html = await client.GetStringAsync("/");
+        AssertStatusIcon(html, "error");
+        Assert.Contains("Scan unavailable", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
+        Assert.Contains("Invalid server entries: 1", html);
+        var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
+        Assert.Equal("1", (string)sensor.Element("error"));
+        Assert.Empty(sensor.Elements("result"));
+        Assert.Equal(0, calls);
     }
 
     [Theory]
@@ -119,22 +142,137 @@ public class HostingTests
         using var response = await client.GetAsync("/health/ready");
         Assert.Equal(503, (int)response.StatusCode);
         Assert.DoesNotContain("missing-fields", await response.Content.ReadAsStringAsync());
-        Assert.Contains("alert-danger", await client.GetStringAsync("/"));
+        var html = await client.GetStringAsync("/");
+        Assert.Contains("role=\"alert\"", html);
+        Assert.Contains("Scan unavailable", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
+        Assert.DoesNotContain("0 of 0 healthy", html);
+        AssertStatusIcon(html, "error");
+    }
+
+    private static void AssertStatusIcon(string html, string status)
+    {
+        Assert.Contains($"rel=\"icon\" type=\"image/svg+xml\" href=\"/status-{status}.svg", html);
+        Assert.Contains($"src=\"/status-{status}.svg", html);
     }
 
     [Fact]
-    public async Task DashboardRendersInDisplayOrderAndServesStyles()
+    public async Task WallboardRendersOrderedCardsAndEveryCheckIncludingKeyValidation()
     {
         await using var app = await StartAsync();
         using var client = app.GetTestClient();
         var html = await client.GetStringAsync("/");
-        Assert.Contains("table-success", html);
-        Assert.Contains("A (7.0)", html);
-        Assert.Contains("B &amp; C (7.0)", html);
-        Assert.True(html.IndexOf("A (7.0)", StringComparison.Ordinal) < html.IndexOf("B &amp; C", StringComparison.Ordinal));
-        Assert.Contains("/vendor/bootstrap.min.css", html);
-        Assert.Contains("Bootstrap", await client.GetStringAsync("/vendor/bootstrap.min.css"));
-        Assert.Contains("padding-top", await client.GetStringAsync("/css/site.css"));
+        AssertStatusIcon(html, "healthy");
+        Assert.Contains("2 of 2 healthy", html);
+        Assert.Contains("8 / 8 checks passed", html);
+        Assert.DoesNotContain("failed check", html);
+        Assert.Contains("<h2>A</h2>", html);
+        Assert.Contains("<h2>B &amp; C</h2>", html);
+        Assert.True(html.IndexOf("<h2>A", StringComparison.Ordinal) < html.IndexOf("<h2>B", StringComparison.Ordinal));
+        Assert.Contains("v7.0", html);
+        Assert.Contains("API version", html);
+        Assert.Contains("API key", html);
+        Assert.Contains("Organizations", html);
+        Assert.Contains("Bib search", html);
+        foreach (var timing in new[] { "10 ms", "20 ms", "30 ms", "40 ms" })
+            Assert.Contains(timing, html);
+        Assert.Contains("<time datetime=", html);
+        Assert.Contains("discourse.clcohio.org", html);
+    }
+
+    [Fact]
+    public async Task WallboardUsesLocalStylesAndServesBothStatusIcons()
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/");
+        Assert.DoesNotContain("bootstrap", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/css/site.css", html);
+        using var css = await client.GetAsync("/css/site.css");
+        css.EnsureSuccessStatusCode();
+        Assert.Equal("text/css", css.Content.Headers.ContentType.MediaType);
+        foreach (var (state, color) in new[] { ("healthy", "#aff584"), ("error", "#ff866c") })
+        {
+            using var icon = await client.GetAsync($"/status-{state}.svg");
+            icon.EnsureSuccessStatusCode();
+            Assert.Equal("image/svg+xml", icon.Content.Headers.ContentType.MediaType);
+            var svg = XElement.Parse(await icon.Content.ReadAsStringAsync());
+            Assert.Equal(color, (string)svg.Element(svg.Name.Namespace + "circle").Attribute("fill"));
+        }
+    }
+
+    [Fact]
+    public void WebBuildExcludesBootstrapFromTheStaticAssetManifest()
+    {
+        // Check the build output directly. The development file server can also
+        // serve untracked files left in wwwroot by older builds.
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "papi-status-page.staticwebassets.endpoints.json");
+        using var manifest = JsonDocument.Parse(System.IO.File.ReadAllBytes(path));
+        var routes = manifest.RootElement.GetProperty("Endpoints").EnumerateArray()
+            .Select(endpoint => endpoint.GetProperty("Route").GetString()).ToList();
+        Assert.Contains("css/site.css", routes);
+        Assert.DoesNotContain(routes, route => route.Contains("bootstrap", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task WallboardShowsTheFailedCheckAndRecoversOnTheNextScan()
+    {
+        var checks = new StatusPageTests.FakeChecks { ThrowTimeout = true };
+        var monitor = new ServerMonitor(server => server.Name == "A" ? checks : new StatusPageTests.FakeChecks());
+        await using var app = await StartAsync(monitor: monitor);
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/");
+        AssertStatusIcon(html, "error");
+        Assert.Contains("1 of 2 healthy", html);
+        Assert.Contains("01 failed check", html);
+        Assert.Contains("<time datetime=", html);
+        Assert.Contains("7 / 8 checks passed", html);
+        Assert.Contains("A / API version", html);
+        Assert.Contains("Request timed out", html);
+        Assert.Contains("N/A", html);
+        Assert.Contains("class=\"segment failed\"", html);
+        Assert.Contains("Degraded", html);
+
+        checks.ThrowTimeout = false;
+        var recovered = await client.GetStringAsync("/");
+        AssertStatusIcon(recovered, "healthy");
+        Assert.Contains("2 of 2 healthy", recovered);
+        Assert.DoesNotContain("Request timed out", recovered);
+        Assert.DoesNotContain("class=\"segment failed\"", recovered);
+    }
+
+    [Fact]
+    public async Task WallboardCountsIndividualFailuresAndEncodesDiagnosticLabels()
+    {
+        var monitor = new ServerMonitor(server => server.Name == "A"
+            ? new StatusPageTests.FakeChecks()
+            : new StatusPageTests.FakeChecks { KeyResult = null, SearchResult = null });
+        await using var app = await StartAsync(monitor: monitor);
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/");
+        AssertStatusIcon(html, "error");
+        Assert.Contains("1 of 2 healthy", html);
+        Assert.Contains("02 failed checks", html);
+        Assert.Contains("6 / 8 checks passed", html);
+        Assert.Contains("B &amp; C / API key", html);
+        Assert.Contains("B &amp; C / Bib search", html);
+        Assert.Equal(2, html.Split("class=\"segment failed\"").Length - 1);
+    }
+
+    [Fact]
+    public async Task WallboardShowsSetupFailuresWithoutInventingTimings()
+    {
+        var monitor = new ServerMonitor(_ => throw new InvalidOperationException("private detail"));
+        await using var app = await StartAsync(monitor: monitor);
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/");
+        AssertStatusIcon(html, "error");
+        Assert.Contains("0 of 2 healthy", html);
+        Assert.Contains("0 / 2 checks passed", html);
+        Assert.Contains("Client setup", html);
+        Assert.DoesNotContain("private detail", html);
+        Assert.DoesNotContain("0 ms", html);
     }
 
     [Theory]
@@ -156,6 +294,17 @@ public class HostingTests
     }
 
     [Fact]
+    public async Task RejectedOverrideDoesNotShowAScanTime()
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/?hostname=custom.example.org");
+        Assert.Contains("requires a valid API key", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
+    }
+
+    [Fact]
     public async Task OverridesRequireAnApiKeyAndDefaultScansRemainIndependentOfSql()
     {
         await using var app = await StartAsync();
@@ -167,7 +316,7 @@ public class HostingTests
         client.DefaultRequestHeaders.Add("x-api-key", "test-only");
         xml = XElement.Parse(await client.GetStringAsync(path));
         Assert.Contains("service is unavailable", (string)xml.Element("text"));
-        Assert.Contains("table-success", await client.GetStringAsync("/"));
+        AssertStatusIcon(await client.GetStringAsync("/"), "healthy");
     }
 
     [Fact]
@@ -194,14 +343,20 @@ public class HostingTests
     public async Task InvalidConfiguredEntriesKeepTheirPositionsAndFailTheSensor()
     {
         const string json = """
-            {"Servers":[null,{"Name":"Good","Hostname":"example.org","AccessId":"test","AccessKey":"test"},
-                        {"DisplayOrder":"invalid"}]}
+            {"Servers":[null,{"Name":"Good","Hostname":"https://example.org","AccessId":"test","AccessKey":"test"},
+                        {"DisplayOrder":"invalid"},
+                        {"Name":"Example","Hostname":"https://other.example.org","AccessId":"test","AccessKey":"<access key>"}]}
             """;
         await using var app = await StartAsync(json);
         using var client = app.GetTestClient();
         var html = await client.GetStringAsync("/");
-        Assert.Contains("Invalid server entries: 1, 3", html);
-        Assert.Contains("Good (7.0)", html);
+        AssertStatusIcon(html, "error");
+        Assert.Contains("Scan incomplete", html);
+        Assert.Contains("<time datetime=", html);
+        Assert.DoesNotContain("1 of 1 healthy", html);
+        Assert.Contains("Invalid server entries: 1, 3, 4", html);
+        Assert.DoesNotContain("<h2>Example</h2>", html);
+        Assert.Contains("<h2>Good</h2>", html);
         var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
         Assert.Equal("1", (string)sensor.Element("error"));
         Assert.Empty(sensor.Elements("result"));
@@ -219,16 +374,16 @@ public class HostingTests
     {
         string json = $$"""
             {"Servers":[
-              {"Name":"Good","Hostname":"first.example.org","AccessId":"test","AccessKey":"test"},
-              {"displayOrder":{{order}},"Name":"Bad","Hostname":"second.example.org","AccessId":"test","AccessKey":"test"}
+              {"Name":"Good","Hostname":"https://first.example.org","AccessId":"test","AccessKey":"test"},
+              {"displayOrder":{{order}},"Name":"Bad","Hostname":"https://second.example.org","AccessId":"test","AccessKey":"test"}
             ]}
             """;
         await using var app = await StartAsync(json);
         using var client = app.GetTestClient();
         var html = await client.GetStringAsync("/");
         Assert.Contains("Invalid server entries: 2", html);
-        Assert.Contains("Good (7.0)", html);
-        Assert.DoesNotContain("Bad (7.0)", html);
+        Assert.Contains("<h2>Good</h2>", html);
+        Assert.DoesNotContain("<h2>Bad</h2>", html);
         var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
         Assert.Equal("1", (string)sensor.Element("error"));
         Assert.Contains("Invalid server entries: 2", (string)sensor.Element("text"));

@@ -22,7 +22,7 @@ using Xunit;
 public class StatusPageTests
 {
     private const string DefaultConfig =
-        @"[{""Name"":""Main"",""Hostname"":""main.example.org"",""AccessId"":""test"",""AccessKey"":""test""}]";
+        @"[{""Name"":""Main"",""Hostname"":""https://main.example.org"",""AccessId"":""test"",""AccessKey"":""test""}]";
 
     private static HomeController Controller(FakeChecks checks = null, Func<string> config = null,
         Func<Task<bool>> allowOverride = null)

@@ -1,20 +1,29 @@
+@{
+    var healthy = ViewData["Healthy"] is true;
+    var icon = Url.Content(healthy ? "~/status-healthy.svg" : "~/status-error.svg");
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PAPI Status</title>
-    <link rel="icon" href="~/favicon.ico" />
-    <link rel="stylesheet" href="~/vendor/bootstrap.min.css" asp-append-version="true" />
+    <link rel="icon" type="image/svg+xml" href="@icon" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <nav class="navbar fixed-top bg-dark" data-bs-theme="dark">
-        <div class="container">
-            <a class="navbar-brand" asp-controller="Home" asp-action="Index">PAPI Status</a>
-        </div>
-    </nav>
-    <main class="container body-content">
+    <main>
+        <header>
+            <a class="logo" asp-controller="Home" asp-action="Index">
+                <img src="@icon" width="13" height="13" alt="@(healthy ? "Healthy" : "Attention required")" />
+                PAPI / Status
+            </a>
+            @if (ViewData["CheckedAt"] is DateTimeOffset timestamp)
+            {
+                var checkedAt = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(timestamp, "Eastern Standard Time");
+                <time datetime="@checkedAt.ToString("o")">Checked at @checkedAt.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture) ET</time>
+            }
+        </header>
         @RenderBody()
     </main>
 </body>

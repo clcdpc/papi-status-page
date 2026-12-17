@@ -5,7 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <DefaultItemExcludes>$(DefaultItemExcludes);config/**;application.json;Content/vendor/**;App_Data/**</DefaultItemExcludes>
+    <!-- Old builds copied vendor files into the source tree. Keep them out of static assets. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);config/**;application.json;Content/vendor/**;wwwroot/vendor/**;App_Data/**</DefaultItemExcludes>
   </PropertyGroup>
   <!-- The shared builder supplies all three inputs. A normal Release build is still local. -->
   <PropertyGroup>
@@ -44,20 +45,10 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.2.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="bootstrap" Version="5.3.9" GeneratePathProperty="true" ExcludeAssets="contentFiles" />
     <InternalsVisibleTo Include="StatusPage.Tests" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE" CopyToPublishDirectory="Always" />
     <None Include="../../COPYRIGHT.md" Link="COPYRIGHT.md" TargetPath="COPYRIGHT.md" CopyToPublishDirectory="Always" />
-    <Content Remove="wwwroot/vendor/bootstrap.min.css" />
-    <Content Include="wwwroot/vendor/bootstrap.min.css" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Direct Release runs serve files from the project web root. -->
-  <Target Name="CopyBootstrap" BeforeTargets="PrepareForBuild">
-    <Copy SourceFiles="$(Pkgbootstrap)/content/Content/bootstrap.min.css"
-          DestinationFiles="wwwroot/vendor/bootstrap.min.css" SkipUnchangedFiles="true">
-      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
-    </Copy>
-  </Target>
 </Project>

@@ -1,6 +1,12 @@
 # PAPI Status Page
 
-The home page shows Polaris API versions, check results and response times.
+The wallboard shows each server's Polaris API version, check results and response times.
+The header dot and browser tab icon turn green when every server passes. Failed checks,
+incomplete scans and configuration errors turn both red. `Checked at` shows when the
+scan finished in Eastern Time. It stays hidden if the scan never started. Reload the
+page for a fresh scan. The four check indicators follow the order of the results on
+each card. A client setup failure appears as a single failed step.
+
 Request `/?format=prtg` for PRTG XML. A successful scan reports the time in milliseconds for
 `ApiVersionGet`, `OrganizationsGet` and `BibKeywordSearch`. API key validation also affects
 the overall status. A failed check produces an error message identifying the server and
@@ -33,8 +39,10 @@ dotnet test .\src\papi-status-page.sln -c Release --no-build
 ```
 
 The tests use simulated Polaris responses and isolated settings. They require no
-SQL Server, live API access or local operational configuration. The web project
-compiles Razor views and copies Bootstrap CSS from NuGet into `wwwroot/vendor`.
+SQL Server, live API access or local operational configuration. The wallboard uses
+server-rendered Razor views, local CSS and SVG icons. It requires no JavaScript or
+third-party frontend libraries.
+
 Both projects track their dependency locks, including the `win-x64` target.
 After an intentional dependency update, run `dotnet restore .\src\papi-status-page.sln --force-evaluate`
 and review both `packages.lock.json` files.
@@ -146,8 +154,10 @@ Keep operational settings outside the checkout and published site.
 1. To migrate from the Framework version, place the original `config/config.json`
    array under the `Servers` property of the new JSON object. Preserve the names
    and display order for stable PRTG channels. Omit `DisplayOrder` to use 99
-   or supply a base-10 integer. Each server needs `Hostname`,
-   `AccessId` and `AccessKey`. Staff overrides still use `StaffDomain`,
+   or supply a base-10 integer. Each configured server needs an absolute HTTP or
+   HTTPS URL in `Hostname` and nonblank `AccessId` and `AccessKey` values.
+   The wallboard, PRTG and deployment validator reject the example hostname and
+   placeholder credentials. Staff overrides still use `StaffDomain`,
    `StaffUsername` and `StaffPassword` for the version check.
 2. For custom requests, carry over `db_server` and `application_name` from the old
    Web.config. The default dashboard runs independently of SQL Server.
