@@ -18,7 +18,7 @@ var telemetry = Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTI
 if (!string.IsNullOrWhiteSpace(telemetry))
     builder.Services.AddApplicationInsightsTelemetry(options => options.ConnectionString = telemetry);
 
-builder.Services.AddStatusPage();
+builder.AddStatusPage();
 await using var app = builder.Build();
 app.MapStatusPage();
 await app.RunAsync();

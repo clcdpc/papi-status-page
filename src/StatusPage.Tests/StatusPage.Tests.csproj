@@ -13,6 +13,9 @@
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageReference Include="YamlDotNet" Version="[18.1.1]" PrivateAssets="all" />
     <ProjectReference Include="..\papi-status-page\papi-status-page.csproj" />
+    <!-- Mirror a direct run where wwwroot has the originals and gzip files live under obj. -->
+    <None Include="..\papi-status-page\wwwroot\css\site.css" Link="wwwroot\css\site.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\papi-status-page\wwwroot\status-*.svg" Link="wwwroot\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exercise the application's MSBuild validation target without depending on the checkout path. -->
     <None Include="..\papi-status-page\papi-status-page.csproj" Link="BuildInputs\papi-status-page.csproj"
           CopyToOutputDirectory="PreserveNewest" />
