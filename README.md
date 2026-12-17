@@ -2,9 +2,10 @@
 
 The wallboard shows each server's Polaris API version, check results and response times.
 The header dot and browser tab icon turn green when every server passes. Failed checks,
-incomplete scans and configuration errors turn both red. The time is shown in Eastern
-Time. Reload the page for a fresh scan. The four check indicators follow the order of
-the results on each card. A client setup failure appears as a single failed step.
+incomplete scans and configuration errors turn both red. `Checked at` shows when the
+scan finished in Eastern Time. It stays hidden if the scan never started. Reload the
+page for a fresh scan. The four check indicators follow the order of the results on
+each card. A client setup failure appears as a single failed step.
 
 Request `/?format=prtg` for PRTG XML. A successful scan reports the time in milliseconds for
 `ApiVersionGet`, `OrganizationsGet` and `BibKeywordSearch`. API key validation also affects

@@ -123,6 +123,8 @@ public class HostingTests
         var html = await client.GetStringAsync("/");
         AssertStatusIcon(html, "error");
         Assert.Contains("Scan unavailable", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
         Assert.Contains("Invalid server entries: 1", html);
         var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
         Assert.Equal("1", (string)sensor.Element("error"));
@@ -143,6 +145,8 @@ public class HostingTests
         var html = await client.GetStringAsync("/");
         Assert.Contains("role=\"alert\"", html);
         Assert.Contains("Scan unavailable", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
         Assert.DoesNotContain("0 of 0 healthy", html);
         AssertStatusIcon(html, "error");
     }
@@ -222,6 +226,7 @@ public class HostingTests
         AssertStatusIcon(html, "error");
         Assert.Contains("1 of 2 healthy", html);
         Assert.Contains("01 failed check", html);
+        Assert.Contains("<time datetime=", html);
         Assert.Contains("7 / 8 checks passed", html);
         Assert.Contains("A / API version", html);
         Assert.Contains("Request timed out", html);
@@ -289,6 +294,17 @@ public class HostingTests
     }
 
     [Fact]
+    public async Task RejectedOverrideDoesNotShowAScanTime()
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        var html = await client.GetStringAsync("/?hostname=custom.example.org");
+        Assert.Contains("requires a valid API key", html);
+        Assert.DoesNotContain("<time", html);
+        Assert.DoesNotContain("Checked at", html);
+    }
+
+    [Fact]
     public async Task OverridesRequireAnApiKeyAndDefaultScansRemainIndependentOfSql()
     {
         await using var app = await StartAsync();
@@ -336,6 +352,7 @@ public class HostingTests
         var html = await client.GetStringAsync("/");
         AssertStatusIcon(html, "error");
         Assert.Contains("Scan incomplete", html);
+        Assert.Contains("<time datetime=", html);
         Assert.DoesNotContain("1 of 1 healthy", html);
         Assert.Contains("Invalid server entries: 1, 3, 4", html);
         Assert.DoesNotContain("<h2>Example</h2>", html);

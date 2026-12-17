@@ -110,6 +110,7 @@ namespace papi_status_page.Controllers
                         (sensor.Error ? " " + sensor.Text : ""));
                 return Xml(sensor);
             }
+            ViewData["CheckedAt"] = DateTimeOffset.UtcNow;
             ViewBag.ConfigurationError = warning;
             return View(rows.ToList());
         }
