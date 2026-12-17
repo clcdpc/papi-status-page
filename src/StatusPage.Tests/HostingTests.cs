@@ -98,15 +98,36 @@ public class HostingTests
     }
 
     [Theory]
-    [InlineData("ftp://offline.invalid", "key")]
-    [InlineData("https://offline.invalid", "<access key>")]
-    public async Task InvalidUrlOrPlaceholderKeepsReleaseUnavailable(string hostname, string accessKey)
+    [InlineData("ftp://offline.invalid", "id", "key")]
+    [InlineData("offline.invalid", "id", "key")]
+    [InlineData("https://offline.invalid/bad path", "id", "key")]
+    [InlineData("https://PAPI.example.org/papi", "id", "key")]
+    [InlineData("https://offline.invalid", " <ACCESS ID> ", "key")]
+    [InlineData("https://offline.invalid", "id", "<access key>")]
+    public async Task InvalidUrlOrPlaceholderBlocksReadinessAndIsNeverScanned(
+        string hostname, string accessId, string accessKey)
     {
-        var json = $$"""{"Servers":[{"Hostname":"{{hostname}}","AccessId":"id","AccessKey":"{{accessKey}}"}]}""";
-        await using var app = await StartAsync(json, "Production");
+        var server = new { Hostname = hostname, AccessId = accessId, AccessKey = accessKey };
+        var json = JsonSerializer.Serialize(new { Servers = new[] { server } });
+        int calls = 0;
+        var monitor = new ServerMonitor(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return new StatusPageTests.FakeChecks();
+        });
+        await using var app = await StartAsync(json, "Production", monitor);
         using var client = app.GetTestClient();
         using var response = await client.GetAsync("/health/ready");
         Assert.Equal(503, (int)response.StatusCode);
+
+        var html = await client.GetStringAsync("/");
+        AssertStatusIcon(html, "error");
+        Assert.Contains("Scan unavailable", html);
+        Assert.Contains("Invalid server entries: 1", html);
+        var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
+        Assert.Equal("1", (string)sensor.Element("error"));
+        Assert.Empty(sensor.Elements("result"));
+        Assert.Equal(0, calls);
     }
 
     [Theory]
@@ -306,8 +327,9 @@ public class HostingTests
     public async Task InvalidConfiguredEntriesKeepTheirPositionsAndFailTheSensor()
     {
         const string json = """
-            {"Servers":[null,{"Name":"Good","Hostname":"example.org","AccessId":"test","AccessKey":"test"},
-                        {"DisplayOrder":"invalid"}]}
+            {"Servers":[null,{"Name":"Good","Hostname":"https://example.org","AccessId":"test","AccessKey":"test"},
+                        {"DisplayOrder":"invalid"},
+                        {"Name":"Example","Hostname":"https://other.example.org","AccessId":"test","AccessKey":"<access key>"}]}
             """;
         await using var app = await StartAsync(json);
         using var client = app.GetTestClient();
@@ -315,7 +337,8 @@ public class HostingTests
         AssertStatusIcon(html, "error");
         Assert.Contains("Scan incomplete", html);
         Assert.DoesNotContain("1 of 1 healthy", html);
-        Assert.Contains("Invalid server entries: 1, 3", html);
+        Assert.Contains("Invalid server entries: 1, 3, 4", html);
+        Assert.DoesNotContain("<h2>Example</h2>", html);
         Assert.Contains("<h2>Good</h2>", html);
         var sensor = XElement.Parse(await client.GetStringAsync("/?format=prtg"));
         Assert.Equal("1", (string)sensor.Element("error"));
@@ -334,8 +357,8 @@ public class HostingTests
     {
         string json = $$"""
             {"Servers":[
-              {"Name":"Good","Hostname":"first.example.org","AccessId":"test","AccessKey":"test"},
-              {"displayOrder":{{order}},"Name":"Bad","Hostname":"second.example.org","AccessId":"test","AccessKey":"test"}
+              {"Name":"Good","Hostname":"https://first.example.org","AccessId":"test","AccessKey":"test"},
+              {"displayOrder":{{order}},"Name":"Bad","Hostname":"https://second.example.org","AccessId":"test","AccessKey":"test"}
             ]}
             """;
         await using var app = await StartAsync(json);
