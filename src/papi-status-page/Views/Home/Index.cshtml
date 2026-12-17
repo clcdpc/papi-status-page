@@ -1,29 +1,81 @@
-﻿@model List<papi_status_page.Models.PapiStatusViewModel>
+@model List<papi_status_page.Models.PapiStatusViewModel>
 
 @{
-    ViewBag.Title = "Home Page";
-}
-@if (ViewBag.ConfigurationError != null)
-{
-    <div class="alert alert-danger" role="alert">@ViewBag.ConfigurationError</div>
-}
-<table class="table">
-
-@foreach (var server in Model)
-{
-    <tr class="@(server.State ? "table-success" : "table-danger")">
-        <td> @server.Name (@server.Version) </td>
-        <td>
-            @foreach (var check in server.Checks)
-            {
-                <div>@check.Message</div>
-            }
-        </td>
-    </tr>
+    var warning = ViewData["ConfigurationError"] as string;
+    var healthy = Model.Count(server => server.State);
+    var total = Model.Sum(server => server.Checks.Count);
+    var failures = Model.SelectMany(server => server.Checks
+        .Where(check => !check.State)
+        .Select(check => new { Server = server.Name, Check = check })).ToList();
+    ViewData["Healthy"] = warning == null && Model.Count > 0 && healthy == Model.Count;
 }
 
-</table>
-
-<div>
-    For more information about PAPI servers, including hostnames, please see <a href="https://discourse.clcohio.org/t/pink-purple-blue-accessing-the-different-polaris-environments/1467">this discourse article</a>.
+<div class="summary">
+    @if (Model.Count == 0)
+    {
+        <h1>Scan unavailable</h1>
+    }
+    else if (warning != null)
+    {
+        <h1>Scan incomplete</h1>
+    }
+    else
+    {
+        <h1>@healthy of @Model.Count healthy</h1>
+    }
+    @if (failures.Count > 0)
+    {
+        <strong>@failures.Count.ToString("D2") failed @(failures.Count == 1 ? "check" : "checks")</strong>
+    }
 </div>
+
+@if (warning != null)
+{
+    <p class="notice" role="alert">@warning</p>
+}
+
+<div class="servers">
+    @foreach (var server in Model)
+    {
+        <article class="@(server.State ? "healthy" : "degraded")">
+            <div class="state">@(server.State ? "Healthy" : "Degraded")</div>
+            <h2>@server.Name</h2>
+            <span class="version">@(server.Version == "N/A" ? "N/A" : $"v{server.Version}")</span>
+            <div class="strip" aria-hidden="true">
+                @foreach (var check in server.Checks)
+                {
+                    <span class="@(check.State ? "segment" : "segment failed")"></span>
+                }
+            </div>
+            <dl>
+                @foreach (var check in server.Checks)
+                {
+                    <div class="metric">
+                        <dt>@check.DisplayName</dt>
+                        @if (check.State)
+                        {
+                            <dd>@check.ResponseTime ms</dd>
+                        }
+                        else
+                        {
+                            <dd class="failed">Failed</dd>
+                        }
+                    </div>
+                }
+            </dl>
+        </article>
+    }
+</div>
+
+@foreach (var failure in failures)
+{
+    <p class="notice"><strong>@failure.Server / @failure.Check.DisplayName</strong> @failure.Check.Error</p>
+}
+
+<footer>
+    @if (total > 0)
+    {
+        <span>@(total - failures.Count) / @total checks passed</span>
+    }
+    <a href="https://discourse.clcohio.org/t/pink-purple-blue-accessing-the-different-polaris-environments/1467">Polaris environments and hostnames</a>
+</footer>
