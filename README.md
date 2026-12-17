@@ -1,6 +1,11 @@
 # PAPI Status Page
 
-The home page shows Polaris API versions, check results and response times.
+The wallboard shows each server's Polaris API version, check results and response times.
+The header dot and browser tab icon turn green when every server passes. Failed checks,
+incomplete scans and configuration errors turn both red. The time is shown in Eastern
+Time. Reload the page for a fresh scan. The four check indicators follow the order of
+the results on each card. A client setup failure appears as a single failed step.
+
 Request `/?format=prtg` for PRTG XML. A successful scan reports the time in milliseconds for
 `ApiVersionGet`, `OrganizationsGet` and `BibKeywordSearch`. API key validation also affects
 the overall status. A failed check produces an error message identifying the server and
@@ -33,8 +38,10 @@ dotnet test .\src\papi-status-page.sln -c Release --no-build
 ```
 
 The tests use simulated Polaris responses and isolated settings. They require no
-SQL Server, live API access or local operational configuration. The web project
-compiles Razor views and copies Bootstrap CSS from NuGet into `wwwroot/vendor`.
+SQL Server, live API access or local operational configuration. The wallboard uses
+server-rendered Razor views, local CSS and SVG icons. It requires no JavaScript or
+third-party frontend libraries.
+
 Both projects track their dependency locks, including the `win-x64` target.
 After an intentional dependency update, run `dotnet restore .\src\papi-status-page.sln --force-evaluate`
 and review both `packages.lock.json` files.

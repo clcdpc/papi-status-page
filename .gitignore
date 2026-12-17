@@ -162,6 +162,6 @@ $RECYCLE.BIN/
 # Mac desktop service store files
 .DS_Store
 
-# Client libraries copied from NuGet during the web build
+# Generated vendor assets left by older builds
 /src/papi-status-page/Content/vendor/
-/src/papi-status-page/wwwroot/vendor/bootstrap.min.css
+/src/papi-status-page/wwwroot/vendor/

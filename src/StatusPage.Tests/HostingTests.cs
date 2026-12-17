@@ -178,6 +178,19 @@ public class HostingTests
     }
 
     [Fact]
+    public void WebBuildExcludesBootstrapFromTheStaticAssetManifest()
+    {
+        // Check the build output directly. The development file server can also
+        // serve untracked files left in wwwroot by older builds.
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "papi-status-page.staticwebassets.endpoints.json");
+        using var manifest = JsonDocument.Parse(System.IO.File.ReadAllBytes(path));
+        var routes = manifest.RootElement.GetProperty("Endpoints").EnumerateArray()
+            .Select(endpoint => endpoint.GetProperty("Route").GetString()).ToList();
+        Assert.Contains("css/site.css", routes);
+        Assert.DoesNotContain(routes, route => route.Contains("bootstrap", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task WallboardShowsTheFailedCheckAndRecoversOnTheNextScan()
     {
         var checks = new StatusPageTests.FakeChecks { ThrowTimeout = true };
