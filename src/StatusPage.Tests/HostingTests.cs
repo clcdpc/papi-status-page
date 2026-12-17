@@ -12,6 +12,8 @@ using papi_status_page.Controllers;
 using papi_status_page.Monitoring;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -46,7 +48,7 @@ public class HostingTests
         builder.Logging.ClearProviders();
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddConfiguration(configuration);
-        builder.Services.AddStatusPage();
+        builder.AddStatusPage();
         builder.Services.AddSingleton(monitor ?? new ServerMonitor(_ => new StatusPageTests.FakeChecks()));
         var app = builder.Build();
         app.MapStatusPage();
@@ -200,6 +202,31 @@ public class HostingTests
             var svg = XElement.Parse(await icon.Content.ReadAsStringAsync());
             Assert.Equal(color, (string)svg.Element(svg.Name.Namespace + "circle").Attribute("fill"));
         }
+    }
+
+    [Theory]
+    [InlineData("/css/site.css", "text/css")]
+    [InlineData("/status-healthy.svg", "image/svg+xml")]
+    [InlineData("/status-error.svg", "image/svg+xml")]
+    public async Task ProductionBuildServesCompleteGzipAssets(string path, string mediaType)
+    {
+        await using var app = await StartAsync(environment: "Production");
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.AcceptEncoding.ParseAdd("gzip, deflate, br, zstd");
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsByteArrayAsync();
+        Assert.NotEmpty(body);
+        Assert.Equal(mediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("gzip", Assert.Single(response.Content.Headers.ContentEncoding));
+
+        using var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
+        using var decoded = new MemoryStream();
+        await gzip.CopyToAsync(decoded);
+        var original = await client.GetByteArrayAsync(path);
+        Assert.NotEmpty(original);
+        Assert.Equal(original, decoded.ToArray());
     }
 
     [Fact]

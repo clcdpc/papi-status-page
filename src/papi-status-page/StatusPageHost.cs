@@ -6,10 +6,15 @@ namespace papi_status_page;
 
 internal static class StatusPageHost
 {
-    internal static void AddStatusPage(this IServiceCollection services)
+    internal static void AddStatusPage(this WebApplicationBuilder builder)
     {
-        services.AddControllersWithViews();
-        services.AddSingleton<ServerMonitor>();
+        // Direct builds keep gzip assets under obj. Development loads the build
+        // manifest automatically, and published sites ship the files in wwwroot.
+        if (!builder.Environment.IsDevelopment())
+            builder.WebHost.UseStaticWebAssets();
+
+        builder.Services.AddControllersWithViews();
+        builder.Services.AddSingleton<ServerMonitor>();
     }
 
     internal static void MapStatusPage(this WebApplication app)
